@@ -68,6 +68,12 @@ p{opacity:.8}
 .req b{flex:1 1 100%;font-weight:600}
 .req button{height:38px;font-size:.9rem}
 .toast{position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:9;padding:10px 20px;border-radius:999px;background:#1c2733d0}
+#count{position:fixed;inset:0;display:grid;place-items:center;font-size:22vw;font-weight:700;z-index:8;pointer-events:none;text-shadow:0 8px 40px #0008}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:9;transition:opacity .6s}
+#flash.pop{opacity:1;transition:none}
+#shot{position:fixed;inset:5vh 5vw;z-index:10;border-radius:32px;padding:16px;display:flex;flex-direction:column;gap:12px;align-items:center;background:#1c2733e6}
+#shot img{flex:1;min-height:0;max-width:100%;object-fit:contain;border-radius:18px}
+a.go{display:inline-grid;place-items:center;height:52px;padding:0 24px;border-radius:999px;background:var(--blue);color:#fff;text-decoration:none;font-weight:600}
 @media(max-width:700px){#room{flex-direction:column}#strip{width:auto;flex-direction:row;height:110px}#strip .tile{height:100%}#top{top:20px;left:20px}}
 @media(prefers-reduced-motion:reduce){button{transition:none}}
 </style>
@@ -105,10 +111,17 @@ p{opacity:.8}
     <button id="cam" title="Stop camera" aria-label="Stop camera">📷</button>
     <button id="share" class="wide">🖥️ Share screen</button>
     <button id="sa" class="wide" data-on="1" title="Share computer audio with your screen">🔊 With audio</button>
+    <button id="photo" title="Group photo" aria-label="Group photo">📸</button>
     <button id="fxb" title="Video options" aria-label="Video options">✨</button>
     <button id="chatb" title="Chat" aria-label="Chat">💬<span id="badge" hidden>0</span></button>
     <button id="invite" title="Copy invite link" aria-label="Copy invite link">🔗</button>
     <button id="leave" class="off" title="Leave" aria-label="Leave">📞</button>
+  </div>
+  <div id="count" hidden aria-live="assertive"></div>
+  <div id="flash"></div>
+  <div id="shot" class="glass" hidden>
+    <img id="pic" alt="Group photo">
+    <div class="row"><a id="dl" class="go" download="huddle-group-photo.png">Download photo</a><button id="shotx">Close</button></div>
   </div>
   <aside id="chat" class="glass" hidden>
     <header>Chat <button id="chatx" aria-label="Close chat">✕</button></header>
@@ -130,8 +143,8 @@ let ws, local, screenTrack = null, screenStream = null, iceServers = [], myName 
 let actx, mixTrack = null;
 
 const VIDEO = { width: { ideal: 3840 }, height: { ideal: 2160 }, frameRate: { ideal: 30 } };
-const AUDIO = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: { ideal: 2 }, sampleRate: { ideal: 48000 } };
-const VIDEO_BITRATE = 16e6, AUDIO_BITRATE = 510000;
+const AUDIO = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: { ideal: 1 }, sampleRate: { ideal: 48000 } };
+const AUDIO_BITRATE = 128000; // clear stereo-capable Opus; voice is transparent far below this
 
 const wsSend = o => ws.readyState === 1 && ws.send(JSON.stringify(o));
 const signal = (to, data) => wsSend({ type: 'signal', to, data });
@@ -173,7 +186,7 @@ async function getMedia() {
   return new MediaStream();
 }
 
-// Opus: stereo, up to 510 kbps, full 48 kHz playback
+// Opus: 48 kHz, up to 128 kbps, with packet-loss protection
 const hiFi = sdp => {
   const pt = /a=rtpmap:(\d+) opus\/48000/.exec(sdp)?.[1];
   return pt ? sdp.replace(`a=fmtp:${pt} `, `a=fmtp:${pt} stereo=1;sprop-stereo=1;maxaveragebitrate=${AUDIO_BITRATE};maxplaybackrate=48000;`) : sdp;
@@ -186,12 +199,15 @@ async function tune(sender, kind) {
   try {
     const p = sender.getParameters();
     if (!p.encodings?.length) p.encodings = [{}];
-    p.encodings[0].maxBitrate = kind === 'audio' ? AUDIO_BITRATE : VIDEO_BITRATE;
-    p.encodings[0].priority = 'high';
-    p.degradationPreference = 'maintain-resolution';
+    const e = p.encodings[0], audio = kind === 'audio';
+    // Share the upload between everyone you send to, and always favour voice over picture
+    e.maxBitrate = audio ? AUDIO_BITRATE : Math.round(Math.min(12e6, Math.max(1.5e6, 14e6 / Math.max(peers.size, 1))));
+    e.priority = e.networkPriority = audio ? 'high' : 'low';
+    if (!audio) p.degradationPreference = screenTrack ? 'maintain-resolution' : 'balanced';
     await sender.setParameters(p);
   } catch {}
 }
+const retuneAll = () => peers.forEach(p => p.pc.getSenders().forEach(s => s.track && tune(s, s.track.kind)));
 async function attach(t) {
   const kind = t.receiver.track.kind;
   await t.sender.replaceTrack(trackFor(kind));
@@ -220,7 +236,7 @@ function createPeer(id, name) {
   const stream = new MediaStream();
   const peer = { pc, name, el: addTile(id, name, stream, false), queue: Promise.resolve() };
   pc.onicecandidate = e => e.candidate && signal(id, { candidate: e.candidate });
-  pc.ontrack = e => { stream.addTrack(e.track); peer.el.querySelector('video').play().catch(() => {}); };
+  pc.ontrack = e => { stream.addTrack(e.track); if (e.track.kind === 'audio') try { e.receiver.jitterBufferTarget = 200; } catch {} peer.el.querySelector('video').play().catch(() => {}); };
   pc.onconnectionstatechange = () => {
     if (pc.connectionState === 'connected') pc.getSenders().forEach(s => s.track && tune(s, s.track.kind));
     peer.el.querySelector('.name').textContent = pc.connectionState === 'failed' ? name + ' (connection failed)' : name;
@@ -291,13 +307,14 @@ function onMessage(e) {
     case 'denied': return leave('The host didn’t let you in this time.');
     case 'ended': return leave('The meeting ended before you got in.');
     case 'full': return leave('This meeting is full.');
-    case 'joined': createPeer(m.id, m.name); announce(); return;
+    case 'joined': createPeer(m.id, m.name); retuneAll(); announce(); return;
+    case 'booth': return startBooth(true);
   }
   const peer = peers.get(m.from || m.id);
   if (!peer) return;
   if (m.type === 'signal') peer.queue = peer.queue.then(() => handleSignal(peer.pc, m.from, m.data)).catch(console.error);
   if (m.type === 'state') applyState(peer.el, m);
-  if (m.type === 'left') { peer.pc.close(); peer.el.remove(); peers.delete(m.id); layout(); }
+  if (m.type === 'left') { peer.pc.close(); peer.el.remove(); peers.delete(m.id); retuneAll(); layout(); }
 }
 
 async function go(type) {
@@ -354,6 +371,7 @@ function startMix(stream) {
   const sys = stream.getAudioTracks();
   if (!sys.length) return false;
   actx = new AudioContext({ sampleRate: 48000 });
+  actx.resume();
   const dest = actx.createMediaStreamDestination();
   dest.channelCount = 2;
   const mic = local.getAudioTracks()[0];
@@ -422,6 +440,68 @@ $('invite').onclick = async () => {
   catch { toast('Copy the link from your address bar'); }
 };
 
+// Photo booth: everyone sees the same countdown, then each person gets the group photo
+let boothBusy = false, boothTimer;
+function startBooth(fromRemote) {
+  if (boothBusy) return;
+  boothBusy = true;
+  if (!fromRemote) wsSend({ type: 'booth' });
+  let n = 3;
+  $('count').hidden = false;
+  $('count').textContent = n;
+  boothTimer = setInterval(() => {
+    if (--n > 0) return ($('count').textContent = n);
+    clearInterval(boothTimer);
+    $('count').hidden = true;
+    snap();
+  }, 1000);
+}
+function snap() {
+  const tiles = [...document.querySelectorAll('.tile')];
+  boothBusy = false;
+  if (!tiles.length) return;
+  $('flash').classList.add('pop');
+  setTimeout(() => $('flash').classList.remove('pop'), 60);
+  const cols = Math.ceil(Math.sqrt(tiles.length)), rows = Math.ceil(tiles.length / cols);
+  const cw = 960, ch = 600, pad = 28, foot = 96;
+  const cv = Object.assign(document.createElement('canvas'), { width: cols * cw + (cols + 1) * pad, height: rows * ch + (rows + 1) * pad + foot });
+  const g = cv.getContext('2d');
+  const bg = g.createLinearGradient(0, 0, cv.width, cv.height);
+  [['0', '#2f8f9e'], ['.5', '#7a54f0'], ['1', '#e7814e']].forEach(([o, c]) => bg.addColorStop(+o, c));
+  g.fillStyle = bg;
+  g.fillRect(0, 0, cv.width, cv.height);
+  tiles.forEach((t, i) => {
+    const x = pad + (i % cols) * (cw + pad), y = pad + Math.floor(i / cols) * (ch + pad);
+    const v = t.querySelector('video');
+    g.save();
+    g.beginPath(); g.roundRect(x, y, cw, ch, 44); g.clip();
+    g.fillStyle = '#243241'; g.fillRect(x, y, cw, ch);
+    if (v.videoWidth && !t.classList.contains('nocam')) {
+      const s = (t.classList.contains('sharing') ? Math.min : Math.max)(cw / v.videoWidth, ch / v.videoHeight);
+      const w = v.videoWidth * s, h = v.videoHeight * s;
+      g.drawImage(v, x + (cw - w) / 2, y + (ch - h) / 2, w, h);
+    } else {
+      g.font = '260px serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(t.querySelector('.avatar').textContent, x + cw / 2, y + ch / 2);
+    }
+    g.restore();
+    g.font = '600 36px system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    g.fillStyle = '#fff'; g.shadowColor = '#000a'; g.shadowBlur = 10;
+    g.fillText(t.dataset.name, x + 26, y + ch - 26);
+    g.shadowBlur = 0;
+  });
+  g.font = '600 42px system-ui, sans-serif'; g.textAlign = 'center'; g.fillStyle = '#fff';
+  g.fillText('Huddle · ' + new Date().toLocaleDateString(), cv.width / 2, cv.height - 36);
+  cv.toBlob(b => {
+    URL.revokeObjectURL($('dl').href);
+    const url = URL.createObjectURL(b);
+    $('pic').src = $('dl').href = url;
+    $('shot').hidden = false;
+  });
+}
+$('photo').onclick = () => startBooth(false);
+$('shotx').onclick = () => { $('shot').hidden = true; };
+
 function leave(message) {
   if (ws) { ws.onclose = ws.onmessage = null; ws.close(); }
   peers.forEach(p => p.pc.close());
@@ -431,6 +511,9 @@ function leave(message) {
   stopMix();
   screenTrack = screenStream = pinned = null;
   unread = 0;
+  clearInterval(boothTimer);
+  boothBusy = false;
+  $('count').hidden = $('shot').hidden = true;
   ['stage', 'strip', 'reqs', 'msgs'].forEach(i => $(i).replaceChildren());
   $('fx').hidden = $('chat').hidden = $('badge').hidden = true;
   $('mic').textContent = '🎤'; $('cam').textContent = '📷';
