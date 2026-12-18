@@ -4,88 +4,130 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Huddle: group video calls</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#5b3df5;--ink:#22164f;--yellow:#ffd23f;--pink:#ff6fb5;--mint:#3de0b0;--orange:#ff9440;--sky:#7fd1ff;--danger:#ff4d6d}
+:root{--ink:#fff;--red:#ff453a;--blue:#0a84ff;--glass:rgba(255,255,255,.14);--edge:rgba(255,255,255,.28)}
 *{box-sizing:border-box;margin:0}
-body{font-family:Fredoka,"Segoe UI Rounded","Trebuchet MS",system-ui,sans-serif;background:var(--bg);color:#fff;height:100dvh;overflow:hidden}
+body{font-family:-apple-system,"SF Pro Display","Segoe UI",system-ui,sans-serif;color:var(--ink);height:100dvh;overflow:hidden;
+ background:radial-gradient(60% 50% at 12% 8%,#2f8f9e99,transparent),radial-gradient(50% 50% at 92% 18%,#7a54f099,transparent),radial-gradient(60% 60% at 50% 105%,#e7814e77,transparent),#0b1118}
 [hidden]{display:none!important}
-button,input{font:inherit;border:0;border-radius:999px;padding:12px 20px}
-input{background:#fff;color:var(--ink);width:100%}
-button{cursor:pointer;background:#fff;color:var(--ink);font-weight:600;box-shadow:0 4px 0 #0004;transition:transform .15s}
-button:hover{transform:translateY(-3px) rotate(-2deg)}
-button:active{transform:translateY(2px);box-shadow:0 1px 0 #0004}
-button.primary,button.on{background:var(--yellow)}
-button.off{background:var(--danger);color:#fff}
-button:disabled{opacity:.4;cursor:not-allowed;transform:none}
-:focus-visible{outline:4px solid var(--yellow);outline-offset:3px}
-.screen{max-width:420px;margin:auto;padding:10vh 20px;display:grid;gap:14px;text-align:center;justify-items:center}
-h1{font-size:4rem;font-weight:700;letter-spacing:-.02em;line-height:1}
-.pals{font-size:2.5rem;letter-spacing:.2em}
-.pals span{display:inline-block;animation:bob 2s ease-in-out infinite}
-.pals span:nth-child(2n){animation-delay:.4s}.pals span:nth-child(3n){animation-delay:.8s}
-@keyframes bob{50%{transform:translateY(-10px) rotate(8deg)}}
-p{opacity:.85}
+.glass{background:var(--glass);backdrop-filter:blur(28px) saturate(180%);-webkit-backdrop-filter:blur(28px) saturate(180%);
+ border:1px solid var(--edge);box-shadow:inset 0 1px 0 #fff5,0 12px 32px #0006}
+button,input{font:inherit;color:inherit;border:0}
+button{cursor:pointer;background:var(--glass);border:1px solid var(--edge);border-radius:999px;min-width:52px;height:52px;padding:0 18px;font-size:1.25rem;
+ backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);transition:transform .2s cubic-bezier(.3,1.6,.5,1),background .2s}
+button:hover{transform:scale(1.08);background:#ffffff30}
+button:active{transform:scale(.94)}
+button.wide{font-size:.95rem;font-weight:600}
+button.on{background:#fff;color:#111}
+button.off{background:var(--red)}
+button.go{background:var(--blue);font-weight:600;font-size:1rem}
+button:disabled{opacity:.35;cursor:not-allowed;transform:none}
+:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.txt{background:#ffffff22;border:1px solid var(--edge);border-radius:999px;padding:14px 20px;width:100%;outline:0}
+.txt::placeholder{color:#fffa}
+.card{max-width:420px;margin:12vh auto 0;padding:34px 26px;border-radius:36px;display:grid;gap:14px;text-align:center;justify-items:center;width:calc(100% - 32px)}
+h1{font-size:3rem;font-weight:700;letter-spacing:-.03em}
+p{opacity:.8}
 .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:100%}
-#call{height:100%;display:flex;flex-direction:column}
-#grid{flex:1;min-height:0;overflow:auto;display:grid;gap:16px;padding:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));grid-auto-rows:minmax(190px,1fr)}
-.tile{position:relative;background:var(--c);border:5px solid var(--c);border-radius:30px;overflow:hidden;min-height:0;box-shadow:0 8px 0 #0003}
-.tile:nth-child(odd){transform:rotate(-.7deg)}.tile:nth-child(even){transform:rotate(.7deg)}
+#call{position:fixed;inset:0;display:flex;flex-direction:column;gap:12px;padding:12px}
+#top{align-self:flex-start;border-radius:999px;padding:8px 18px;font-size:.95rem;position:absolute;top:22px;left:22px;z-index:3}
+#room{flex:1;min-height:0;display:flex;gap:12px}
+#stage{flex:1;min-width:0;display:flex}
+#strip{width:min(24vw,260px);display:flex;flex-direction:column;gap:12px;overflow:auto}
+#strip:empty{display:none}
+.tile{position:relative;border-radius:32px;overflow:hidden;border:1px solid var(--edge);background:linear-gradient(145deg,#33485c,#1c2733);box-shadow:inset 0 1px 0 #fff4,0 12px 32px #0006;cursor:pointer}
+#stage .tile{flex:1}
+#strip .tile{flex:none;aspect-ratio:16/10;border-radius:24px}
 .tile video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+#call.fit .tile video,.tile.sharing video{object-fit:contain}
 .tile.nocam video{visibility:hidden}
-.avatar{position:absolute;inset:0;display:grid;place-items:center;font-size:clamp(3rem,12vw,6rem)}
-.tile.sharing{grid-column:1/-1;grid-row:span 2;order:-1;transform:none}
-.tile.sharing video{object-fit:contain}
-.name{position:absolute;left:10px;bottom:10px;background:#fff;color:var(--ink);padding:4px 12px;border-radius:999px;font-size:.9rem;font-weight:600}
+.tile.me:not(.sharing).mirror video{transform:scaleX(-1)}
+.avatar{position:absolute;inset:0;display:grid;place-items:center;font-size:clamp(2.5rem,10vw,6rem)}
+.name{position:absolute;left:12px;bottom:12px;padding:4px 12px;border-radius:999px;font-size:.85rem;background:#0006;backdrop-filter:blur(12px)}
 .muted .name::after{content:" 🔇"}
-#bar{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;padding:12px}
-#reqs{position:fixed;top:12px;right:12px;display:grid;gap:10px;z-index:5;max-width:calc(100% - 24px)}
-.req{background:#fff;color:var(--ink);padding:14px;border-radius:24px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;box-shadow:0 6px 0 #0004}
-.req b{flex:1 1 100%}
-.req button{box-shadow:none;background:#eee;padding:8px 14px}.req button.primary{background:var(--mint)}
-@media (prefers-reduced-motion:reduce){.pals span{animation:none}button:hover{transform:none}}
+#bar{align-self:center;display:flex;flex-wrap:wrap;justify-content:center;gap:10px;padding:10px 14px;border-radius:40px;position:relative}
+#badge{position:absolute;top:-4px;right:-4px;background:var(--red);border-radius:999px;font-size:.7rem;padding:2px 6px}
+#fx{position:absolute;bottom:92px;left:50%;transform:translateX(-50%);z-index:6;border-radius:28px;padding:10px;width:min(320px,92vw);display:grid;gap:4px}
+#fx label{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:16px}
+#fx label:hover{background:#ffffff18}
+#fx input{width:22px;height:22px;accent-color:var(--blue)}
+#chat{position:fixed;top:12px;right:12px;bottom:12px;width:min(360px,calc(100% - 24px));z-index:5;border-radius:32px;display:flex;flex-direction:column;overflow:hidden;background:#1c2733b3}
+#chat header{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;font-weight:600;border-bottom:1px solid var(--edge)}
+#chat header button{height:36px;min-width:36px;font-size:1rem;padding:0}
+#msgs{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:8px}
+.msg{max-width:82%;padding:8px 14px;border-radius:20px;background:#ffffff26;overflow-wrap:anywhere;align-self:flex-start}
+.msg.mine{align-self:flex-end;background:var(--blue)}
+.msg small{display:block;opacity:.7;font-size:.72rem}
+#emojis{display:grid;grid-template-columns:repeat(8,1fr);padding:8px;border-top:1px solid var(--edge)}
+#emojis button{min-width:0;height:38px;padding:0;background:none;border:0;font-size:1.3rem;backdrop-filter:none}
+#cform{display:flex;gap:8px;padding:12px;border-top:1px solid var(--edge)}
+#cform button{height:46px;min-width:46px;padding:0 12px}
+#cform .txt{padding:10px 16px}
+#reqs{position:fixed;top:70px;left:22px;display:grid;gap:10px;z-index:7;max-width:calc(100% - 44px)}
+.req{padding:14px 16px;border-radius:26px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#1c2733c0}
+.req b{flex:1 1 100%;font-weight:600}
+.req button{height:38px;font-size:.9rem}
+.toast{position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:9;padding:10px 20px;border-radius:999px;background:#1c2733d0}
+@media(max-width:700px){#room{flex-direction:column}#strip{width:auto;flex-direction:row;height:110px}#strip .tile{height:100%}#top{top:20px;left:20px}}
+@media(prefers-reduced-motion:reduce){button{transition:none}}
 </style>
 </head>
 <body>
-<form id="lobby" class="screen" novalidate>
-  <div class="pals" aria-hidden="true"><span>🦊</span><span>🐼</span><span>🐸</span><span>🦄</span></div>
+<form id="lobby" class="card glass" novalidate>
   <h1>Huddle</h1>
   <p id="hint">Start a private meeting and share the link. People only get in when you let them in.</p>
-  <input id="name" placeholder="Your name" aria-label="Your name" maxlength="30" required>
+  <input id="name" class="txt" placeholder="Your name" aria-label="Your name" maxlength="30" required>
   <div class="row">
-    <button type="button" class="primary" id="ask" hidden>🙋 Ask to join</button>
-    <button type="button" class="primary" id="start">🚀 Start a meeting</button>
+    <button type="button" class="go" id="start">Start a meeting</button>
+    <button type="button" class="go" id="ask" hidden>Ask to join</button>
   </div>
   <p id="status" role="status"></p>
 </form>
 
-<div id="wait" class="screen" hidden>
-  <div class="pals" aria-hidden="true"><span>⏳</span></div>
-  <h1>Hang tight!</h1>
+<div id="wait" class="card glass" hidden>
+  <h1>Hang tight</h1>
   <p>The host will let you in soon.</p>
   <button id="cancel">Never mind</button>
 </div>
 
 <main id="call" hidden>
+  <div id="top" class="glass"><span id="who"></span></div>
   <div id="reqs" role="alert"></div>
-  <div id="grid"></div>
-  <div id="bar">
-    <button id="mic">🎤 Mute</button>
-    <button id="cam">📷 Stop camera</button>
-    <button id="share">🖥️ Share screen</button>
-    <button id="invite">🔗 Copy invite link</button>
-    <button id="leave" class="off">👋 Leave</button>
+  <div id="room"><div id="stage"></div><div id="strip"></div></div>
+  <div id="fx" class="glass" hidden>
+    <label>Mirror my video <input type="checkbox" id="mirror" checked></label>
+    <label>Fit whole frame (no cropping) <input type="checkbox" id="fit"></label>
+    <label>Wide view <input type="checkbox" id="wide"></label>
+    <button id="full">Full screen</button>
   </div>
+  <div id="bar" class="glass">
+    <button id="mic" title="Mute" aria-label="Mute">🎤</button>
+    <button id="cam" title="Stop camera" aria-label="Stop camera">📷</button>
+    <button id="share" class="wide">🖥️ Share screen</button>
+    <button id="sa" class="wide" data-on="1" title="Share computer audio with your screen">🔊 With audio</button>
+    <button id="fxb" title="Video options" aria-label="Video options">✨</button>
+    <button id="chatb" title="Chat" aria-label="Chat">💬<span id="badge" hidden>0</span></button>
+    <button id="invite" title="Copy invite link" aria-label="Copy invite link">🔗</button>
+    <button id="leave" class="off" title="Leave" aria-label="Leave">📞</button>
+  </div>
+  <aside id="chat" class="glass" hidden>
+    <header>Chat <button id="chatx" aria-label="Close chat">✕</button></header>
+    <div id="msgs"></div>
+    <div id="emojis" hidden></div>
+    <form id="cform"><button type="button" id="emo" aria-label="Emojis">😊</button>
+      <input id="cin" class="txt" placeholder="Message everyone" aria-label="Message" maxlength="500" autocomplete="off">
+      <button class="go">Send</button></form>
+  </aside>
 </main>
 
 <script>
 const $ = id => document.getElementById(id);
 const EMOJI = ['🦊','🐼','🐸','🦄','🐙','🦁','🐯','🐨','🐵','🦉','🐳','🐢'];
-const COLORS = ['#ffd23f','#ff6fb5','#3de0b0','#ff9440','#7fd1ff'];
+const EMOJIS = '😀 😂 😍 🥳 😎 🤔 😢 😡 👍 👎 👏 🙌 🙏 💪 🔥 ✨ 🎉 ❤️ 💯 😮 🤝 👋 🙈 😴'.split(' ');
 const pick = (list, s) => list[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % list.length];
 const peers = new Map();
-let ws, local, screenTrack = null, iceServers = [], myName = '', roomId = '';
+let ws, local, screenTrack = null, screenStream = null, iceServers = [], myName = '', roomId = '', pinned = null, baseZoom, unread = 0;
+let actx, mixTrack = null;
 
 const VIDEO = { width: { ideal: 3840 }, height: { ideal: 2160 }, frameRate: { ideal: 30 } };
 const AUDIO = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: { ideal: 2 }, sampleRate: { ideal: 48000 } };
@@ -94,17 +136,36 @@ const VIDEO_BITRATE = 16e6, AUDIO_BITRATE = 510000;
 const wsSend = o => ws.readyState === 1 && ws.send(JSON.stringify(o));
 const signal = (to, data) => wsSend({ type: 'signal', to, data });
 const videoTrack = () => screenTrack || local.getVideoTracks()[0] || null;
-const trackFor = kind => kind === 'video' ? videoTrack() : local.getAudioTracks()[0] || null;
+const trackFor = kind => kind === 'video' ? videoTrack() : mixTrack || local.getAudioTracks()[0] || null;
 const myState = () => ({ sharing: !!screenTrack, cam: !!local.getVideoTracks()[0]?.enabled, mic: !!local.getAudioTracks()[0]?.enabled });
+
+function toast(text) {
+  const d = Object.assign(document.createElement('div'), { className: 'toast glass', textContent: text });
+  document.body.append(d);
+  setTimeout(() => d.remove(), 4500);
+}
+
+// Spotlight: whoever is sharing, else the pinned person, else the first other person
+function layout() {
+  const tiles = [...document.querySelectorAll('.tile')];
+  if (!tiles.length) return;
+  const main = tiles.find(t => t.classList.contains('sharing')) || tiles.find(t => t.dataset.id === pinned) ||
+    tiles.find(t => t.dataset.id !== 'me') || tiles[0];
+  tiles.forEach(t => {
+    const target = t === main ? $('stage') : $('strip');
+    if (t.parentNode !== target) { target.append(t); t.querySelector('video').play().catch(() => {}); }
+  });
+  $('who').textContent = main.dataset.name + (main.classList.contains('sharing') ? ' (Presenting)' : '');
+}
 
 function applyState(el, s) {
   el.classList.toggle('sharing', !!s.sharing);
   el.classList.toggle('nocam', !s.cam && !s.sharing);
   el.classList.toggle('muted', !s.mic);
+  layout();
 }
 function announce() { wsSend({ type: 'state', ...myState() }); applyState($('me'), myState()); }
 
-// Ask for the best camera and microphone available, falling back if a device is missing
 async function getMedia() {
   for (const c of [{ audio: AUDIO, video: VIDEO }, { audio: AUDIO }, { video: VIDEO }]) {
     try { return await navigator.mediaDevices.getUserMedia(c); } catch {}
@@ -140,13 +201,17 @@ async function attach(t) {
 
 function addTile(id, name, stream, muted) {
   const el = document.createElement('div');
-  el.className = 'tile nocam muted';
-  el.style.setProperty('--c', pick(COLORS, id));
+  el.className = 'tile nocam muted' + (id === 'me' ? ' me' : '');
+  el.dataset.id = id;
+  el.dataset.name = name;
+  el.classList.toggle('mirror', $('mirror').checked);
   const avatar = Object.assign(document.createElement('div'), { className: 'avatar', textContent: pick(EMOJI, id) });
   const video = Object.assign(document.createElement('video'), { autoplay: true, playsInline: true, muted, srcObject: stream });
   const label = Object.assign(document.createElement('span'), { className: 'name', textContent: name });
   el.append(avatar, video, label);
-  $('grid').append(el);
+  el.onclick = () => { pinned = pinned === id ? null : id; layout(); };
+  $('strip').append(el);
+  layout();
   return el;
 }
 
@@ -164,7 +229,6 @@ function createPeer(id, name) {
   return peer;
 }
 
-// The newcomer calls everyone already in the meeting
 async function call(id, name) {
   const { pc } = createPeer(id, name);
   for (const kind of ['audio', 'video']) await attach(pc.addTransceiver(kind, { direction: 'sendrecv' }));
@@ -180,12 +244,9 @@ async function handleSignal(pc, from, data) {
 }
 
 function addRequest(m) {
-  const d = document.createElement('div');
-  d.className = 'req';
-  d.id = 'req-' + m.id;
-  const title = document.createElement('b');
-  title.textContent = `🙋 ${m.name} wants to join`;
-  const yes = Object.assign(document.createElement('button'), { textContent: 'Let in', className: 'primary' });
+  const d = Object.assign(document.createElement('div'), { className: 'req glass', id: 'req-' + m.id });
+  const title = Object.assign(document.createElement('b'), { textContent: `🙋 ${m.name} wants to join` });
+  const yes = Object.assign(document.createElement('button'), { textContent: 'Let in', className: 'go' });
   const no = Object.assign(document.createElement('button'), { textContent: 'Not now' });
   yes.onclick = () => { wsSend({ type: 'admit', id: m.id }); d.remove(); };
   no.onclick = () => { wsSend({ type: 'deny', id: m.id }); d.remove(); };
@@ -193,16 +254,27 @@ function addRequest(m) {
   $('reqs').append(d);
 }
 
+function addMsg(name, text, mine) {
+  const d = Object.assign(document.createElement('div'), { className: 'msg' + (mine ? ' mine' : '') });
+  const who = Object.assign(document.createElement('small'), { textContent: mine ? 'You' : name });
+  d.append(who, document.createTextNode(text));
+  $('msgs').append(d);
+  $('msgs').scrollTop = 1e9;
+  if (!mine && $('chat').hidden) { $('badge').hidden = false; $('badge').textContent = ++unread; }
+}
+
 function enterCall() {
   $('lobby').hidden = $('wait').hidden = true;
   $('call').hidden = false;
   const el = addTile('me', myName + ' (you)', local, true);
   el.id = 'me';
-  const s = local.getVideoTracks()[0]?.getSettings();
+  const t = local.getVideoTracks()[0];
+  const s = t?.getSettings();
+  baseZoom = s?.zoom;
   if (s?.height) el.querySelector('.name').textContent += ` · ${s.width}×${s.height}`;
   $('mic').disabled = !local.getAudioTracks().length;
-  $('cam').disabled = !local.getVideoTracks().length;
-  $('share').disabled = !navigator.mediaDevices.getDisplayMedia;
+  $('cam').disabled = !t;
+  $('share').disabled = $('sa').disabled = !navigator.mediaDevices.getDisplayMedia;
   announce();
 }
 
@@ -214,6 +286,7 @@ function onMessage(e) {
     case 'welcome': iceServers = m.ice; enterCall(); m.peers.forEach(p => call(p.id, p.name).catch(console.error)); return;
     case 'request': return addRequest(m);
     case 'cancel': return document.getElementById('req-' + m.id)?.remove();
+    case 'chat': return addMsg(m.name, m.text, false);
     case 'notfound': return leave('This link is invalid or the meeting has ended. Ask the host for a new link.');
     case 'denied': return leave('The host didn’t let you in this time.');
     case 'ended': return leave('The meeting ended before you got in.');
@@ -224,7 +297,7 @@ function onMessage(e) {
   if (!peer) return;
   if (m.type === 'signal') peer.queue = peer.queue.then(() => handleSignal(peer.pc, m.from, m.data)).catch(console.error);
   if (m.type === 'state') applyState(peer.el, m);
-  if (m.type === 'left') { peer.pc.close(); peer.el.remove(); peers.delete(m.id); }
+  if (m.type === 'left') { peer.pc.close(); peer.el.remove(); peers.delete(m.id); layout(); }
 }
 
 async function go(type) {
@@ -245,42 +318,108 @@ $('ask').onclick = () => go('join');
 $('lobby').onsubmit = e => { e.preventDefault(); go($('ask').hidden ? 'create' : 'join'); };
 if (location.hash.length > 1) {
   $('ask').hidden = false;
-  $('start').className = '';
   $('hint').textContent = 'You were invited to a meeting. Say who you are and the host will let you in.';
 }
 
-function toggle(button, track, onText, offText) {
+function toggle(button, track, on, off, onLabel, offLabel) {
   if (!track) return;
   track.enabled = !track.enabled;
-  button.textContent = track.enabled ? onText : offText;
+  button.textContent = track.enabled ? on : off;
+  button.title = button.ariaLabel = track.enabled ? onLabel : offLabel;
   button.classList.toggle('off', !track.enabled);
   announce();
 }
-$('mic').onclick = () => toggle($('mic'), local.getAudioTracks()[0], '🎤 Mute', '🔇 Unmute');
-$('cam').onclick = () => toggle($('cam'), local.getVideoTracks()[0], '📷 Stop camera', '📷 Start camera');
+$('mic').onclick = () => toggle($('mic'), local.getAudioTracks()[0], '🎤', '🔇', 'Mute', 'Unmute');
+$('cam').onclick = () => toggle($('cam'), local.getVideoTracks()[0], '📷', '🚫', 'Stop camera', 'Start camera');
 
-async function setScreen(track) {
+// Video options
+$('fxb').onclick = () => { $('fx').hidden = !$('fx').hidden; };
+$('mirror').onchange = e => $('me').classList.toggle('mirror', e.target.checked);
+$('fit').onchange = e => $('call').classList.toggle('fit', e.target.checked);
+$('wide').onchange = async e => {
+  const t = local.getVideoTracks()[0], z = t?.getCapabilities?.().zoom;
+  if (!z) { e.target.checked = false; return toast('Your camera doesn’t support wide view.'); }
+  try { await t.applyConstraints({ advanced: [{ zoom: e.target.checked ? z.min : baseZoom ?? z.min }] }); }
+  catch { e.target.checked = false; toast('Wide view didn’t work on this camera.'); }
+};
+$('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+
+// Screen sharing, with or without computer audio (mixed with your microphone)
+$('sa').onclick = () => {
+  const on = $('sa').dataset.on !== '1';
+  $('sa').dataset.on = on ? '1' : '0';
+  $('sa').textContent = on ? '🔊 With audio' : '🔈 No audio';
+};
+function startMix(stream) {
+  const sys = stream.getAudioTracks();
+  if (!sys.length) return false;
+  actx = new AudioContext({ sampleRate: 48000 });
+  const dest = actx.createMediaStreamDestination();
+  dest.channelCount = 2;
+  const mic = local.getAudioTracks()[0];
+  if (mic) actx.createMediaStreamSource(new MediaStream([mic])).connect(dest);
+  actx.createMediaStreamSource(new MediaStream(sys)).connect(dest);
+  mixTrack = dest.stream.getAudioTracks()[0];
+  return true;
+}
+function stopMix() { mixTrack = null; actx?.close(); actx = null; }
+
+async function setScreen(track, stream) {
   screenTrack = track;
+  screenStream = stream || null;
   if (track) track.contentHint = 'detail';
   await Promise.all([...peers.values()].flatMap(({ pc }) =>
-    pc.getTransceivers().filter(t => t.receiver.track.kind === 'video').map(t => t.sender.replaceTrack(videoTrack()))));
+    pc.getTransceivers().map(t => t.sender.replaceTrack(trackFor(t.receiver.track.kind)))));
   $('me').querySelector('video').srcObject = track ? new MediaStream([track]) : local;
   $('share').textContent = track ? '🛑 Stop sharing' : '🖥️ Share screen';
   $('share').classList.toggle('on', !!track);
+  $('sa').disabled = !!track;
   announce();
 }
+async function stopShare() {
+  screenStream?.getTracks().forEach(t => t.stop());
+  stopMix();
+  await setScreen(null);
+}
 $('share').onclick = async () => {
-  if (screenTrack) { screenTrack.stop(); return setScreen(null); }
+  if (screenTrack) return stopShare();
+  const wantAudio = $('sa').dataset.on === '1';
   try {
-    const [track] = (await navigator.mediaDevices.getDisplayMedia({ video: VIDEO })).getVideoTracks();
-    track.onended = () => screenTrack === track && setScreen(null);
-    await setScreen(track);
+    const ds = await navigator.mediaDevices.getDisplayMedia({
+      video: VIDEO,
+      audio: wantAudio ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false } : false
+    });
+    const track = ds.getVideoTracks()[0];
+    if (wantAudio && !startMix(ds)) toast('No computer audio was captured. Pick a browser tab and tick “Share tab audio”.');
+    track.onended = () => screenTrack === track && stopShare();
+    await setScreen(track, ds);
   } catch {} // picker cancelled
 };
 
+// Chat
+EMOJIS.forEach(em => {
+  const b = Object.assign(document.createElement('button'), { type: 'button', textContent: em });
+  b.onclick = () => { $('cin').value += em; $('cin').focus(); };
+  $('emojis').append(b);
+});
+$('chatb').onclick = () => {
+  $('chat').hidden = !$('chat').hidden;
+  if (!$('chat').hidden) { unread = 0; $('badge').hidden = true; $('cin').focus(); }
+};
+$('chatx').onclick = () => { $('chat').hidden = true; };
+$('emo').onclick = () => { $('emojis').hidden = !$('emojis').hidden; };
+$('cform').onsubmit = e => {
+  e.preventDefault();
+  const text = $('cin').value.trim();
+  if (!text) return;
+  wsSend({ type: 'chat', text });
+  addMsg(myName, text, true);
+  $('cin').value = '';
+};
+
 $('invite').onclick = async () => {
-  try { await navigator.clipboard.writeText(location.origin + '/#' + roomId); $('invite').textContent = '✅ Link copied'; }
-  catch { $('invite').textContent = '🔗 Copy the address bar'; }
+  try { await navigator.clipboard.writeText(location.origin + '/#' + roomId); toast('Invite link copied'); }
+  catch { toast('Copy the link from your address bar'); }
 };
 
 function leave(message) {
@@ -288,15 +427,18 @@ function leave(message) {
   peers.forEach(p => p.pc.close());
   peers.clear();
   local?.getTracks().forEach(t => t.stop());
-  screenTrack?.stop();
-  screenTrack = null;
-  $('grid').replaceChildren();
-  $('reqs').replaceChildren();
-  $('mic').textContent = '🎤 Mute';
-  $('cam').textContent = '📷 Stop camera';
-  $('share').textContent = '🖥️ Share screen';
-  $('invite').textContent = '🔗 Copy invite link';
+  screenStream?.getTracks().forEach(t => t.stop());
+  stopMix();
+  screenTrack = screenStream = pinned = null;
+  unread = 0;
+  ['stage', 'strip', 'reqs', 'msgs'].forEach(i => $(i).replaceChildren());
+  $('fx').hidden = $('chat').hidden = $('badge').hidden = true;
+  $('mic').textContent = '🎤'; $('cam').textContent = '📷';
+  $('share').textContent = '🖥️ Share screen'; $('sa').disabled = false;
   ['mic', 'cam', 'share'].forEach(i => $(i).classList.remove('on', 'off'));
+  ['mirror'].forEach(i => $(i).checked = true);
+  ['fit', 'wide'].forEach(i => $(i).checked = false);
+  $('call').classList.remove('fit');
   $('call').hidden = $('wait').hidden = true;
   $('lobby').hidden = false;
   $('start').disabled = $('ask').disabled = false;

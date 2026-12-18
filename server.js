@@ -67,6 +67,9 @@ new WebSocketServer({ server, maxPayload: 256 * 1024 }).on('connection', ws => {
       admit(room, m.id, guest);
     } else if (room && room.peers.has(id) && m.type === 'signal') {
       send(room.peers.get(m.to), { type: 'signal', from: id, data: m.data });
+    } else if (room && room.peers.has(id) && m.type === 'chat') {
+      const text = String(m.text || '').slice(0, 500);
+      if (text) room.peers.forEach((p, pid) => pid !== id && send(p, { type: 'chat', from: id, name: ws.name, text }));
     } else if (room && room.peers.has(id) && m.type === 'state') {
       room.peers.forEach((p, pid) => pid !== id &&
         send(p, { type: 'state', from: id, sharing: !!m.sharing, cam: !!m.cam, mic: !!m.mic }));
