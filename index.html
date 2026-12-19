@@ -50,6 +50,8 @@ p{opacity:.8}
 #fx{position:absolute;bottom:92px;left:50%;transform:translateX(-50%);z-index:6;border-radius:28px;padding:10px;width:min(320px,92vw);display:grid;gap:4px}
 #fx label{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:16px}
 #fx label:hover{background:#ffffff18}
+#fx select{background:#ffffff22;color:#fff;border:1px solid var(--edge);border-radius:999px;padding:6px 10px;font:inherit}
+#fx option{color:#111}
 #fx input{width:22px;height:22px;accent-color:var(--blue)}
 #chat{position:fixed;top:12px;right:12px;bottom:12px;width:min(360px,calc(100% - 24px));z-index:5;border-radius:32px;display:flex;flex-direction:column;overflow:hidden;background:#1c2733b3}
 #chat header{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;font-weight:600;border-bottom:1px solid var(--edge)}
@@ -101,6 +103,7 @@ a.go{display:inline-grid;place-items:center;height:52px;padding:0 24px;border-ra
   <div id="reqs" role="alert"></div>
   <div id="room"><div id="stage"></div><div id="strip"></div></div>
   <div id="fx" class="glass" hidden>
+    <label>Camera quality <select id="vq" aria-label="Camera quality"><option value="2160">Best (up to 4K)</option><option value="1080">1080p</option><option value="720">720p (safest)</option></select></label>
     <label>Mirror my video <input type="checkbox" id="mirror" checked></label>
     <label>Fit whole frame (no cropping) <input type="checkbox" id="fit"></label>
     <label>Wide view <input type="checkbox" id="wide"></label>
@@ -360,7 +363,18 @@ $('cam').onclick = () => toggle($('cam'), local.getVideoTracks()[0], '📷', '�
 
 // Video options
 $('fxb').onclick = () => { $('fx').hidden = !$('fx').hidden; };
-let facing = 'user';
+let facing = 'user', camQ = {};
+$('vq').onchange = async e => {
+  const h = +e.target.value, w = Math.round(h * 16 / 9), t = local.getVideoTracks()[0];
+  camQ = h === 2160 ? {} : { width: { ideal: w, max: w }, height: { ideal: h, max: h } };
+  if (!t) return;
+  try {
+    await t.applyConstraints({ ...VIDEO, ...camQ });
+    const s = t.getSettings();
+    $('me').querySelector('.name').textContent = `${myName} (you) · ${s.width}×${s.height}`;
+    toast(`Camera set to ${s.width}×${s.height}`);
+  } catch { toast('Your camera didn’t accept that setting.'); }
+};
 const updateMirror = () => $('me')?.classList.toggle('mirror', $('mirror').checked && facing === 'user');
 $('mirror').onchange = updateMirror;
 $('flip').onclick = async () => {
@@ -371,7 +385,7 @@ $('flip').onclick = async () => {
   old.stop(); // many phones can't open two cameras at once
   const open = async modes => {
     for (const f of modes) {
-      try { return (await navigator.mediaDevices.getUserMedia({ video: { ...VIDEO, facingMode: f } })).getVideoTracks()[0]; } catch {}
+      try { return (await navigator.mediaDevices.getUserMedia({ video: { ...VIDEO, ...camQ, facingMode: f } })).getVideoTracks()[0]; } catch {}
     }
   };
   let track = await open([{ exact: next }, { ideal: next }]);
@@ -551,6 +565,8 @@ function leave(message) {
   screenTrack = screenStream = pinned = null;
   unread = 0;
   facing = 'user';
+  camQ = {};
+  $('vq').value = '2160';
   $('flip').hidden = true;
   clearInterval(boothTimer);
   boothBusy = false;
