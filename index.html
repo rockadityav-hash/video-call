@@ -76,7 +76,10 @@ p{font-weight:500}
 #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:9;transition:opacity .6s}
 #flash.pop{opacity:1;transition:none}
 #shot{position:fixed;inset:5vh 5vw;z-index:10;border-radius:28px;padding:16px;display:flex;flex-direction:column;gap:14px;align-items:center}
-#shot img{flex:1;min-height:0;max-width:100%;object-fit:contain;border-radius:14px;border:3px solid var(--ink)}
+#shot{overflow:auto}
+#shot canvas{flex:1;min-height:180px;width:100%;object-fit:contain;border-radius:14px;border:3px solid var(--ink);background:#fff}
+#frames button{height:40px;min-width:0;font-size:.85rem;padding:0 12px;border-radius:12px;box-shadow:3px 3px 0 var(--ink)}
+#cap{max-width:520px}
 a.go{display:inline-grid;place-items:center;height:52px;padding:0 24px;border-radius:16px;background:var(--yellow);color:var(--ink);text-decoration:none;font-weight:700;border:3px solid var(--ink);box-shadow:var(--sh)}
 @media(max-width:700px){#room{flex-direction:column}#strip{width:auto;flex-direction:row;height:116px}#strip .tile{height:100%}#top{top:22px;left:22px}h1{font-size:2.8rem}}
 @media(prefers-reduced-motion:reduce){button{transition:none}}
@@ -126,8 +129,10 @@ a.go{display:inline-grid;place-items:center;height:52px;padding:0 24px;border-ra
   <div id="count" hidden aria-live="assertive"></div>
   <div id="flash"></div>
   <div id="shot" class="glass" hidden>
-    <img id="pic" alt="Group photo">
-    <div class="row"><a id="dl" class="go" download="huddle-group-photo.png">Download photo</a><button id="shotx">Close</button></div>
+    <canvas id="pic" role="img" aria-label="Group photo"></canvas>
+    <div id="frames" class="row" role="group" aria-label="Photo frames"></div>
+    <input id="cap" class="txt" maxlength="60" placeholder="Write your own caption" aria-label="Photo caption">
+    <div class="row"><button id="dl" class="go">Download photo</button><button id="shotx">Close</button></div>
   </div>
   <aside id="chat" class="glass" hidden>
     <header>Chat <button id="chatx" aria-label="Close chat">✕</button></header>
@@ -511,50 +516,109 @@ function startBooth(fromRemote) {
     snap();
   }, 1000);
 }
+// Frames for the group photo
+const filmHoles = (g, w, h) => {
+  g.fillStyle = '#fff';
+  for (let x = 24; x < w - 40; x += 68) { g.beginPath(); g.roundRect(x, 14, 30, 30, 8); g.fill(); g.beginPath(); g.roundRect(x, h - 44, 30, 30, 8); g.fill(); }
+};
+const dots = (g, w, h) => {
+  g.fillStyle = '#ffffff99';
+  for (let y = 0; y < h; y += 90) for (let x = (y / 90 % 2) * 45; x < w; x += 90) { g.beginPath(); g.arc(x + 20, y + 20, 14, 0, 7); g.fill(); }
+};
+const stars = (g, w, h) => {
+  let s = 7;
+  const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  g.fillStyle = '#fff';
+  for (let i = 0; i < 140; i++) { g.globalAlpha = .4 + r() * .6; g.beginPath(); g.arc(r() * w, r() * h, 2 + r() * 5, 0, 7); g.fill(); }
+  g.globalAlpha = 1;
+};
+const grad = (...c) => (g, w, h) => { const l = g.createLinearGradient(0, 0, w, h); c.forEach((x, i) => l.addColorStop(i / (c.length - 1), x)); return l; };
+const FRAMES = [
+  { name: 'Pastel', bg: grad('#ffb3d1', '#e4d9ff', '#b5f0d0'), stroke: '#1a1a1a', sw: 10, r: 44, ink: '#1a1a1a' },
+  { name: 'Polaroid', bg: () => '#fff', stroke: '#d4d4d4', sw: 4, r: 8, ink: '#1a1a1a', pad: 56, foot: 160 },
+  { name: 'Film', bg: () => '#111', stroke: '#111', sw: 0, r: 8, ink: '#fff', pad: 64, foot: 150, deco: filmHoles },
+  { name: 'Sunny', bg: () => '#ffe66d', stroke: '#1a1a1a', sw: 10, r: 44, ink: '#1a1a1a', deco: dots },
+  { name: 'Night', bg: grad('#1b1b4b', '#5a3d8a'), stroke: '#fff', sw: 6, r: 44, ink: '#fff', deco: stars },
+  { name: 'Black & white', bg: () => '#d9d9d9', stroke: '#1a1a1a', sw: 10, r: 30, ink: '#1a1a1a', gray: true }
+];
+let snaps = [], frameIx = 0;
+
+function render() {
+  const F = FRAMES[frameIx], n = snaps.length;
+  const cols = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / cols);
+  const cw = 960, ch = 600, pad = F.pad || 28, foot = F.foot || 120;
+  const cv = $('pic');
+  cv.width = cols * cw + (cols + 1) * pad;
+  cv.height = rows * ch + (rows + 1) * pad + foot;
+  const g = cv.getContext('2d');
+  g.fillStyle = F.bg(g, cv.width, cv.height);
+  g.fillRect(0, 0, cv.width, cv.height);
+  F.deco?.(g, cv.width, cv.height);
+  snaps.forEach((s, i) => {
+    const x = pad + (i % cols) * (cw + pad), y = pad + Math.floor(i / cols) * (ch + pad);
+    g.save();
+    g.beginPath(); g.roundRect(x, y, cw, ch, F.r); g.clip();
+    if (F.gray) g.filter = 'grayscale(1)';
+    g.drawImage(s.cv, x, y);
+    g.restore();
+    if (F.sw) { g.beginPath(); g.roundRect(x, y, cw, ch, F.r); g.lineWidth = F.sw; g.strokeStyle = F.stroke; g.stroke(); }
+    g.font = '700 34px system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
+    const tw = g.measureText(s.name).width;
+    g.fillStyle = '#fff'; g.beginPath(); g.roundRect(x + 18, y + ch - 72, tw + 32, 52, 14); g.fill();
+    g.lineWidth = 4; g.strokeStyle = '#1a1a1a'; g.stroke();
+    g.fillStyle = '#1a1a1a'; g.fillText(s.name, x + 34, y + ch - 46);
+  });
+  const text = $('cap').value.trim();
+  if (text) { // caption shrinks to fit the photo width
+    let size = 60;
+    g.font = `700 ${size}px system-ui, sans-serif`;
+    while (g.measureText(text).width > cv.width - 2 * pad && size > 20) g.font = `700 ${size -= 2}px system-ui, sans-serif`;
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = F.ink;
+    g.fillText(text, cv.width / 2, cv.height - foot / 2);
+  }
+}
+function pickFrame(i) {
+  frameIx = i;
+  [...$('frames').children].forEach((b, j) => b.classList.toggle('on', j === i));
+  render();
+}
+FRAMES.forEach((f, i) => {
+  const b = Object.assign(document.createElement('button'), { type: 'button', textContent: f.name });
+  b.onclick = () => pickFrame(i);
+  $('frames').append(b);
+});
+$('cap').oninput = render;
+
+// Freeze each person's picture at the moment of the shot, then let the frame and caption change freely
 function snap() {
   const tiles = [...document.querySelectorAll('.tile')];
   boothBusy = false;
   if (!tiles.length) return;
   $('flash').classList.add('pop');
   setTimeout(() => $('flash').classList.remove('pop'), 60);
-  const cols = Math.ceil(Math.sqrt(tiles.length)), rows = Math.ceil(tiles.length / cols);
-  const cw = 960, ch = 600, pad = 28, foot = 96;
-  const cv = Object.assign(document.createElement('canvas'), { width: cols * cw + (cols + 1) * pad, height: rows * ch + (rows + 1) * pad + foot });
-  const g = cv.getContext('2d');
-  const bg = g.createLinearGradient(0, 0, cv.width, cv.height);
-  [['0', '#ffb3d1'], ['.5', '#e4d9ff'], ['1', '#b5f0d0']].forEach(([o, c]) => bg.addColorStop(+o, c));
-  g.fillStyle = bg;
-  g.fillRect(0, 0, cv.width, cv.height);
-  tiles.forEach((t, i) => {
-    const x = pad + (i % cols) * (cw + pad), y = pad + Math.floor(i / cols) * (ch + pad);
-    const v = t.querySelector('video');
-    g.save();
-    g.beginPath(); g.roundRect(x, y, cw, ch, 44); g.clip();
-    g.fillStyle = '#243241'; g.fillRect(x, y, cw, ch);
+  snaps = tiles.map(t => {
+    const c = Object.assign(document.createElement('canvas'), { width: 960, height: 600 }), g = c.getContext('2d');
+    const v = t.querySelector('video'), sharing = t.classList.contains('sharing');
+    g.fillStyle = sharing ? '#000' : getComputedStyle(t).backgroundColor;
+    g.fillRect(0, 0, 960, 600);
     if (v.videoWidth && !t.classList.contains('nocam')) {
-      const s = (t.classList.contains('sharing') ? Math.min : Math.max)(cw / v.videoWidth, ch / v.videoHeight);
-      const w = v.videoWidth * s, h = v.videoHeight * s;
-      g.drawImage(v, x + (cw - w) / 2, y + (ch - h) / 2, w, h);
+      const s = (sharing ? Math.min : Math.max)(960 / v.videoWidth, 600 / v.videoHeight), w = v.videoWidth * s, h = v.videoHeight * s;
+      g.drawImage(v, (960 - w) / 2, (600 - h) / 2, w, h);
     } else {
-      g.font = '260px serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText(t.querySelector('.avatar').textContent, x + cw / 2, y + ch / 2);
+      g.font = '260px serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#000';
+      g.fillText(t.querySelector('.avatar').textContent, 480, 300);
     }
-    g.restore();
-    g.beginPath(); g.roundRect(x, y, cw, ch, 44); g.lineWidth = 10; g.strokeStyle = '#1a1a1a'; g.stroke();
-    g.font = '600 36px system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
-    g.fillStyle = '#fff'; g.shadowColor = '#000a'; g.shadowBlur = 10;
-    g.fillText(t.dataset.name, x + 26, y + ch - 26);
-    g.shadowBlur = 0;
+    return { cv: c, name: t.dataset.name };
   });
-  g.font = '600 42px system-ui, sans-serif'; g.textAlign = 'center'; g.fillStyle = '#1a1a1a';
-  g.fillText('Huddle · ' + new Date().toLocaleDateString(), cv.width / 2, cv.height - 36);
-  cv.toBlob(b => {
-    URL.revokeObjectURL($('dl').href);
-    const url = URL.createObjectURL(b);
-    $('pic').src = $('dl').href = url;
-    $('shot').hidden = false;
-  });
+  $('cap').value = 'Huddle · ' + new Date().toLocaleDateString();
+  $('shot').hidden = false;
+  pickFrame(0);
 }
+$('dl').onclick = () => $('pic').toBlob(b => {
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(b), download: 'huddle-group-photo.png' });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+});
 $('photo').onclick = () => startBooth(false);
 $('shotx').onclick = () => { $('shot').hidden = true; };
 
