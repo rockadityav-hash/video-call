@@ -109,6 +109,7 @@ a.go{display:inline-grid;place-items:center;height:52px;padding:0 24px;border-ra
   <div id="bar" class="glass">
     <button id="mic" title="Mute" aria-label="Mute">🎤</button>
     <button id="cam" title="Stop camera" aria-label="Stop camera">📷</button>
+    <button id="flip" title="Flip camera" aria-label="Flip camera" hidden>🔄</button>
     <button id="share" class="wide">🖥️ Share screen</button>
     <button id="sa" class="wide" data-on="1" title="Share computer audio with your screen">🔊 With audio</button>
     <button id="photo" title="Group photo" aria-label="Group photo">📸</button>
@@ -143,6 +144,7 @@ let ws, local, screenTrack = null, screenStream = null, iceServers = [], myName 
 let actx, mixTrack = null;
 
 const VIDEO = { width: { ideal: 3840 }, height: { ideal: 2160 }, frameRate: { ideal: 30 } };
+const CAM = { ...VIDEO, facingMode: { ideal: 'user' } };
 const AUDIO = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: { ideal: 1 }, sampleRate: { ideal: 48000 } };
 const AUDIO_BITRATE = 128000; // clear stereo-capable Opus; voice is transparent far below this
 
@@ -180,7 +182,7 @@ function applyState(el, s) {
 function announce() { wsSend({ type: 'state', ...myState() }); applyState($('me'), myState()); }
 
 async function getMedia() {
-  for (const c of [{ audio: AUDIO, video: VIDEO }, { audio: AUDIO }, { video: VIDEO }]) {
+  for (const c of [{ audio: AUDIO, video: CAM }, { audio: AUDIO }, { video: CAM }]) {
     try { return await navigator.mediaDevices.getUserMedia(c); } catch {}
   }
   return new MediaStream();
@@ -291,6 +293,9 @@ function enterCall() {
   $('mic').disabled = !local.getAudioTracks().length;
   $('cam').disabled = !t;
   $('share').disabled = $('sa').disabled = !navigator.mediaDevices.getDisplayMedia;
+  navigator.mediaDevices.enumerateDevices().then(d => {
+    $('flip').hidden = !t || !matchMedia('(pointer: coarse)').matches || d.filter(x => x.kind === 'videoinput').length < 2;
+  });
   announce();
 }
 
@@ -355,7 +360,37 @@ $('cam').onclick = () => toggle($('cam'), local.getVideoTracks()[0], '📷', '�
 
 // Video options
 $('fxb').onclick = () => { $('fx').hidden = !$('fx').hidden; };
-$('mirror').onchange = e => $('me').classList.toggle('mirror', e.target.checked);
+let facing = 'user';
+const updateMirror = () => $('me')?.classList.toggle('mirror', $('mirror').checked && facing === 'user');
+$('mirror').onchange = updateMirror;
+$('flip').onclick = async () => {
+  const old = local.getVideoTracks()[0];
+  if (!old) return;
+  const next = facing === 'user' ? 'environment' : 'user', was = old.enabled;
+  $('flip').disabled = true;
+  old.stop(); // many phones can't open two cameras at once
+  const open = async modes => {
+    for (const f of modes) {
+      try { return (await navigator.mediaDevices.getUserMedia({ video: { ...VIDEO, facingMode: f } })).getVideoTracks()[0]; } catch {}
+    }
+  };
+  let track = await open([{ exact: next }, { ideal: next }]);
+  if (track && track.getSettings().facingMode !== next && track.getSettings().facingMode) { /* browser kept same camera */ }
+  if (track) facing = next;
+  else { toast('Couldn’t switch cameras.'); track = await open([{ ideal: facing }]); }
+  $('flip').disabled = false;
+  if (!track) return toast('Camera unavailable.');
+  track.enabled = was;
+  local.removeTrack(old);
+  local.addTrack(track);
+  await Promise.all([...peers.values()].flatMap(({ pc }) =>
+    pc.getTransceivers().filter(t => t.receiver.track.kind === 'video').map(t => t.sender.replaceTrack(videoTrack()))));
+  if (!screenTrack) $('me').querySelector('video').srcObject = local;
+  baseZoom = track.getSettings().zoom;
+  $('wide').checked = false;
+  updateMirror();
+  announce();
+};
 $('fit').onchange = e => $('call').classList.toggle('fit', e.target.checked);
 $('wide').onchange = async e => {
   const t = local.getVideoTracks()[0], z = t?.getCapabilities?.().zoom;
@@ -515,6 +550,8 @@ function leave(message) {
   stopMix();
   screenTrack = screenStream = pinned = null;
   unread = 0;
+  facing = 'user';
+  $('flip').hidden = true;
   clearInterval(boothTimer);
   boothBusy = false;
   $('count').hidden = $('shot').hidden = true;
