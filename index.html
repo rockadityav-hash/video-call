@@ -319,6 +319,7 @@ function onMessage(e) {
 
 async function go(type) {
   if (!$('name').value.trim()) return $('name').focus();
+  if (location.protocol === 'file:') return ($('status').textContent = 'Don’t open index.html directly. Run npm start, then open http://localhost:3000');
   if (!navigator.mediaDevices) return ($('status').textContent = 'Open this page over HTTPS or on localhost.');
   $('start').disabled = $('ask').disabled = true;
   $('status').textContent = 'Allow camera and microphone access to continue.';
@@ -326,9 +327,12 @@ async function go(type) {
   local = await getMedia();
   const room = decodeURIComponent(location.hash.slice(1));
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
-  ws.onopen = () => { roomId = room; wsSend(type === 'create' ? { type, name: myName } : { type, name: myName, room }); };
+  let opened = false;
+  ws.onopen = () => { opened = true; roomId = room; wsSend(type === 'create' ? { type, name: myName } : { type, name: myName, room }); };
   ws.onmessage = onMessage;
-  ws.onclose = () => leave('Disconnected. Check your connection, then try again.');
+  ws.onclose = () => leave(opened
+    ? 'Lost the connection to the Huddle server. Check your internet and that the server is still running, then try again.'
+    : `Couldn’t reach the Huddle server at ${location.host || 'this address'}. Make sure npm start is running and that you opened the address it prints (http://localhost:3000), not VS Code Live Server or GitHub Pages.`);
 }
 $('start').onclick = () => { history.replaceState(null, '', location.pathname); go('create'); };
 $('ask').onclick = () => go('join');
